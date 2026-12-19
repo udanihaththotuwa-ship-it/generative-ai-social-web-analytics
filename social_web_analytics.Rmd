@@ -1,0 +1,1103 @@
+---
+title: "SWA Assessment"
+output:
+  pdf_document:
+    latex_engine: xelatex
+  word_document: default
+date: "2026-09-30"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+## Data Collection
+The data were collected from Bluesky to investigate discussions surrounding the impact of generative AI. The “atrrr” package in R was used to retrieve Bluesky posts using the search query “Impact of generative AI”. The query initially identified 5926 posts which fit the query and 286 results were retrieved for further analysis.  The main variables collected were post text 
+(text), post creation date (created_at), author information (author_handle), and engagement measures such as likes, reposts and replies.  
+
+For Research Question 2.1, additional searches using the same query were conducted separately for 2025 and 2026, with the since and until parameters used to define each year. These searches returned 293 posts for 2025 and 286 posts for 2026. After removing records with missing year information, 279 and 256 posts, respectively, were available for analysis. 
+
+A key limitation of the data collection process is that the sample depends on the specific search query “Impact of generative AI”, and Bluesky’s search results. Therefore, they may not represent all discussions about generative AI on Bluesky. Moreover, the sample collected from the 
+research is limited in size relative to the total number of posts matching the query. The method of topic classification utilized in RQ2.0 and RQ2.1 is based on keywords; thus, it is likely that some posts were misclassified or omitted when their meaning could not be captured by the predefined 
+keywords. 
+
+```{r data_collection, echo=TRUE}
+# Load functions for retrieving Bluesky posts.
+library(atrrr)
+library(wordcloud)
+library(RColorBrewer)
+
+search_skeets_AI = search_skeet(
+  "Impact of generative AI",
+  sort = "latest",
+  since = "2025-01-01",
+  limit = 200
+)
+
+skeets_texts = search_skeets_AI$text
+
+# Show the first three posts.
+skeets_texts[1:3]
+```
+## Data preprocessing
+
+The textual data were cleaned by removing URLs, numbers, punctuation, stopwords and 
+whitespace, converting text to lowercase, and applying stemming. Some records were removed during preprocessing because they contained unsuitable or empty content. After text preprocessing, 264 documents remained in the term-document matrix.
+
+```{r , echo=FALSE, warning=FALSE}
+library(atrrr)
+library(wordcloud)
+library(RColorBrewer)
+library(atrrr)
+library(igraph)
+library(tm)
+
+Bluesky.corpus = Corpus(VectorSource(skeets_texts))
+
+Bluesky.corpus = tm_map(Bluesky.corpus, function(x) iconv(x, to = "UTF-8", sub = "byte"))
+
+# This code is given by AI to clean the URLs and bare domains like youtube.com/...
+remove_urls = content_transformer(function(x) {
+  x = gsub("https?://\\S+", " ", x, perl = TRUE)                       # http(s):// links
+  x = gsub("\\b[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}(/\\S*)?\\b", " ", x, perl = TRUE)  # bare domains like youtube.com/...
+  x
+})
+
+corpus = tm_map(Bluesky.corpus, remove_urls)   
+corpus = tm_map(corpus, content_transformer(function(x) iconv(x, to = "ASCII", sub = " ")))
+corpus = tm_map(corpus, removeNumbers)
+corpus = tm_map(corpus, removePunctuation)
+corpus = tm_map(corpus, stripWhitespace)
+corpus = tm_map(corpus, content_transformer(tolower))
+corpus = tm_map(corpus, removeWords,
+                c(stopwords(), "will", "can", "get", "use", "new", "people", "read", "discuss", "also"))
+corpus = tm_map(corpus, stemDocument)
+```
+
+## 3. Text/Content Analysis and Visualization 
+# Research Question 1 – What are the main textual themes/terms in Bluesky posts about the impact of generative AI? 
+Following data pre-processing, a Term-Document Matrix (TDM) was developed to reflect how often the terms appear in the posts collected. Posts with no remaining terms after pre-processing were removed before further analysis began. Two methods were utilized to examine the textual content of the posts collected. Firstly, raw term frequency was calculated to identify the most frequently occurring terms across the posts. Secondly, TF-IDF weighting was applied to identify terms that were relatively more distinctive within the data set. Finally, word clouds were developed to visually represent the most prominent terms identified through both approaches. 
+```{r text_analysis, echo=FALSE}
+# Create term-document matrix
+tdm = TermDocumentMatrix(
+  corpus,
+  control = list(
+    removePunctuation = TRUE,
+    stopwords = TRUE,
+    removeNumbers = TRUE,
+    tolower = TRUE,
+    stemming = TRUE
+  )
+)
+
+# Remove empty documents
+empties = which(colSums(as.matrix(tdm)) == 0)
+tdm = tdm[, -empties]
+
+# Convert to matrix
+M = as.matrix(tdm)
+
+#=========================
+# Raw frequency
+#=========================
+# Raw term frequencies
+freqs = rowSums(M)
+freqs = freqs[!is.na(freqs)]
+
+# Top 20 terms
+cat("Most Frequent Terms - Raw Frequency\n")
+cat(paste(names(freqs)[order(freqs, decreasing = TRUE)[1:20]], 
+          collapse = ", "))
+o = order(freqs, decreasing = TRUE)[1:20]
+
+wordcloud(
+  names(freqs),
+  freqs,
+  random.order = FALSE,
+  min.freq = 3,
+  max.words = 100,
+  colors = brewer.pal(8, "Dark2"),
+  scale = c(3, 0.6)
+)
+
+title("Generative AI-related Bluesky Posts: Most Frequent Terms")
+
+#==================
+#TF-IDF
+#===================
+# TF-IDF weighting
+tdmw = weightTfIdf(tdm)
+
+T = as.matrix(tdmw)
+
+# Sum weighted frequencies
+freqsw = rowSums(T)
+
+# Top 20 TF-IDF terms
+cat("\n\nMost Distinctive Terms - TF-IDF\n")
+cat(paste(names(freqsw)[order(freqsw, decreasing = TRUE)[1:20]], 
+          collapse = ", "))
+o = order(freqsw, decreasing = TRUE)[1:20]
+
+wordcloud(
+  names(freqsw),
+  freqsw,
+  random.order = FALSE,
+  min.freq = 3,
+  max.words = 100,
+  colors = brewer.pal(8, "Dark2"),
+  scale = c(2.5, 0.6)
+)
+
+title("Generative AI-related Bluesky Posts: TF-IDF Terms")
+
+```
+The text analysis revealed several repeating words in the Bluesky posts discussing the impact of generative AI. In the raw frequency analysis, frequently occurring terms included “environment”, “work”, “student”, “data”, “school”, “art” and “tool”. This provides evidence that discussions on generative AI are commonly relate to environmental impact, education, jobs, and creativity. Furthermore, terms such as “consumption”, “energy” and “water” also indicate discussion of the resources and environmental costs associated with AI. Moreover, terms such as “student”, “school”, “research” and “learn” highlight its relevance to education, while terms such as “art” and “tool” suggest that the use of generative AI in creative activities is also discussed. 
+
+The TF-IDF analysis returns a similar set of important terms such as, “source,” “generate,” “impact,” “environment,” “work,” “student,” “paper,” “school,” “water,” and “data.” Unlike raw frequency, TF-IDF considers how distinctive terms are across individual posts. The terms such as “source,” “paper,” and “water” provides additional insights into specific concepts that are relatively distinctive within the collection of posts. Overall, the similarity between the raw frequency and TF-IDF results suggests that several of the key terms including environmental impacts, work and education, are consistently important within the data set. 
+
+However, these techniques have limitations. The raw frequency and TF-IDF calculation are basically focused only on the terms analysis; thus, they cannot fully capture their context, relationship or overall essence of a single post. For example, the presence of terms such as“environment” or “water” indicates that these concepts are discussed, but it does not show  whether users are supporting or criticising the environmental impact of generative AI. Therefore, the identified terms should be interpreted as indicators of the topics discussed rather than as complete representations of users’ views or the meaning of each post. 
+
+
+## 4. Hypothesis Testing 
+# Research Question 2.0 – Is there a relationship between the topic/theme of the post and its engagement?  
+
+H₀: Topic and engagement level are independent.  
+H₁: Topic and engagement level are not independent. 
+
+A chi-square test of independence was used because both variables are categorical. The 
+discussion topics were classified into five categories using “grepl” function: Education, 
+Environment, Society/Ethics, Technology/Creativity and Work based on the results captured 
+from text/context analysis in the first research question. Engagement level was divided into High 
+and Low groups based on the median engagement level as it gives us a clear midpoint and 
+creates two comparable groups. The following contingency table contained 231 classified posts. 
+For example, 72 Environment posts were in the High-engagement group compared with 11 in the 
+Low-engagement group, while Technology/Creativity had 13 posts in high engagement group 
+and 14 posts in Low engagement group. 
+
+```{r catergorisng, echo=FALSE}
+search_skeets_AI$engagement =
+  search_skeets_AI$like_count +
+  search_skeets_AI$repost_count +
+  search_skeets_AI$reply_count
+
+search_skeets_AI$topic = NA
+
+search_skeets_AI$topic[
+  grepl("environment|climate|water|energy|carbon|emission|sustainab|planet|pollution|electricity|datacenter|data center|co2",
+        search_skeets_AI$text,
+        ignore.case = TRUE)
+] = "Environment"
+
+search_skeets_AI$topic[
+  is.na(search_skeets_AI$topic) &
+    grepl("education|student|school|university|teacher|learning|learn|children|teach",
+          search_skeets_AI$text,
+          ignore.case = TRUE)
+] = "Education"
+
+search_skeets_AI$topic[
+  is.na(search_skeets_AI$topic) &
+    grepl("work|job|employment|worker|workplace|career|business|economy|economic|company|companies|executive|hr|market|consumer|finance",
+          search_skeets_AI$text,
+          ignore.case = TRUE)
+] = "Work"
+
+
+search_skeets_AI$topic[
+  is.na(search_skeets_AI$topic) &
+    grepl("society|social|ethic|ethical|democracy|trust|consent|public|attitude|health|regulation|protest|impact on people",
+          search_skeets_AI$text,
+          ignore.case = TRUE)
+] = "Society_Ethics"
+
+search_skeets_AI$topic[
+  is.na(search_skeets_AI$topic) &
+    grepl("technology|software|creative|creativity|art|music|journalism|media|book|author|ai system|hallucination|innovation",
+          search_skeets_AI$text,
+          ignore.case = TRUE)
+] = "Technology_Creativity"
+
+#check topic count
+table(search_skeets_AI$topic, useNA = "ifany")
+```
+```{r engagement_level, echo=FALSE}
+# Create High / Low engagement groups
+# using the median engagement
+
+median_engagement =
+  median(
+    search_skeets_AI$engagement,
+    na.rm = TRUE
+  )
+
+search_skeets_AI$engagement_group =
+  ifelse(
+    search_skeets_AI$engagement >= median_engagement,
+    "High",
+    "Low"
+  )
+
+
+# Create the contingency table
+tab = table(
+  search_skeets_AI$topic,
+  search_skeets_AI$engagement_group
+)
+tab
+sum(tab)
+
+# Plot the contingency table
+barplot(
+  tab,
+  beside = TRUE,
+  col = c("skyblue","plum1", "khaki", "pink", "tan"),
+  legend.text = rownames(tab),
+  ylab = "Number of posts",
+  xlab = "Engagement level",
+  main = "Topic and Engagement Level"
+)
+```
+
+### Results of Hypothesis testing
+```{r test, echo=FALSE}
+
+#State the hypotheses
+# H0: Topic and engagement level are independent.
+# HA: Topic and engagement level are not independent.
+
+# Chi-squared test of independence
+ct = chisq.test(
+  tab,
+  simulate.p.value = TRUE
+)
+ct
+
+#Display expected frequencies
+ct$expected
+# Extract the p-value
+ct$p.value
+```
+## Discussion
+The chi-square produced χ² = 20 and p=0.0004997501. Since the p-value is below the 0.05 significance level, the null hypothesis is rejected. Therefore, we can conclude that there is a significance relationship between discussion topic and engagement level in the collected Bluesky posts.  
+
+### Research Question 2.1 – Has the distribution of discussion topics about the impact 
+of generative AI changed between 2025 and 2026?  
+H₀: The distribution of discussion topics is independent of year.  
+H₁: The distribution of discussion topics is not independent of year. 
+A chi-square test of independence was also used for RQ 2.1 because both variables year and discussion topic are categorical. The same five topic categories were used. Posts from 2025 and 2026 were collected separately using the same search query, and posts that could not be assigned to a topic were excluded.
+ 
+```{r year, echo=FALSE}
+# Search AI-related posts from 2025 only
+search_skeets_AI_2025 = search_skeet(
+    "Impact of generative AI",
+    sort = "latest",
+    since = "2025-01-01",
+    until = "2025-12-31",
+    limit = 200
+  )
+
+# Extract first 4 characters from the created_at column
+# so the DD/MM/YYYY will become only YYYY
+# The extracted year is stored in a new column called year.
+search_skeets_AI_2025$year =
+  substr(search_skeets_AI_2025$created_at, 1, 4)
+
+# Counts how many posts belong to each year.
+# useNA = "ifany" also shows how many posts have a missing year.
+table(search_skeets_AI_2025$year, useNA = "ifany")
+
+# Retrieve posts for 2026
+search_skeets_AI_2026 = search_skeet(
+  "Impact of generative AI",
+  sort = "latest",
+  since = "2026-01-01",
+  until = "2026-12-31",
+  limit = 200
+)
+
+# Extract the only year from the 2026 dataset
+# and stores them in the year column.
+search_skeets_AI_2026$year = 
+  substr(search_skeets_AI_2026$created_at, 1, 4)
+
+# Check how many posts are from each year
+# Counts the number of posts for each year.
+# It also shows missing years if there are any.
+table(
+  search_skeets_AI_2026$year,
+  useNA = "ifany"
+)
+
+# Check the number of posts retrieved
+# Returns the number of rows/posts in the 2026 dataset.
+nrow(search_skeets_AI_2026)
+
+# Remove posts with missing years from the 2025 dataset
+# Keeps only posts where year is NOT missing.
+# !is.na() means "is not missing".
+# This removes posts where the year could not be identified.
+search_skeets_AI_2025 =
+  search_skeets_AI_2025[
+    !is.na(search_skeets_AI_2025$year),
+  ]
+# Remove posts with missing years from the 2026 dataset
+search_skeets_AI_2026 =
+  search_skeets_AI_2026[
+    !is.na(search_skeets_AI_2026$year),
+  ] 
+
+# Create a function to classify posts into topics
+# The function takes a dataset called data as input.
+classify_topic = function(data) {
+
+# Creates a new column called topic.
+# Initially, every post is given NA because no topic has been assigned yet.  
+  data$topic = NA
+
+# Searches the text of each post for Environment-related 3 keywords.
+# grepl() checks whether any of the specified words appear in the text.
+# The | means OR.
+# For example, a post containing "climate" or "carbon" is classified as Environment.
+# ignore.case = TRUE means uppercase/lowercase does not matter.
+# Matching posts are assigned the topic "Environment".  
+  data$topic[
+    grepl(
+      "environment|climate|water|energy|carbon|emission|sustainab|planet|pollution|electricity|datacenter|data center|co2",
+      data$text,
+      ignore.case = TRUE
+    )
+  ] = "Environment"
+  
+  data$topic[
+    #to avoid same post classified into different topics....
+    is.na(data$topic) &
+      grepl(
+        "education|student|school|university|teacher|learning|learn|children|teach",
+        data$text,
+        ignore.case = TRUE
+      )
+  ] = "Education"
+  
+  data$topic[
+    is.na(data$topic) &
+      grepl(
+        "work|job|employment|worker|workplace|career|business|economy|economic|company|companies|executive|hr|market|consumer|finance",
+        data$text,
+        ignore.case = TRUE
+      )
+  ] = "Work"
+  
+  data$topic[
+    is.na(data$topic) &
+      grepl(
+        "society|social|ethic|ethical|democracy|trust|consent|public|attitude|health|regulation|protest|impact on people",
+        data$text,
+        ignore.case = TRUE
+      )
+  ] = "Society_Ethics"
+  
+  data$topic[
+    is.na(data$topic) &
+      grepl(
+        "technology|software|creative|creativity|art|music|journalism|media|book|author|ai system|hallucination|innovation",
+        data$text,
+        ignore.case = TRUE
+      )
+  ] = "Technology_Creativity"
+# Returns the dataset after adding the topic classifications.
+  return(data)
+}
+
+# Apply the topic classification function to the 2025 data
+# Classifies every 2025 post into a topic where possible.
+search_skeets_AI_2025 =
+  classify_topic(search_skeets_AI_2025)
+
+# Apply the topic classification function to the 2026 data
+# Classifies every 2026 post into a topic where possible.
+search_skeets_AI_2026 =
+  classify_topic(search_skeets_AI_2026)
+
+# Combine the 2025 and 2026 datasets
+# rbind() combines the rows of the two datasets.
+# This creates one dataset containing both 2025 and 2026 posts.
+RQ2_data = rbind(
+    search_skeets_AI_2025,
+    search_skeets_AI_2026
+  )
+
+# Remove posts that could not be classified
+# Keeps only posts that have been assigned a topic.
+# Posts with NA in topic are removed.
+RQ2_data = RQ2_data[
+    !is.na(RQ2_data$topic),
+  ]
+# Create a table showing year and topic
+# Creates a contingency table.
+# Rows = years (2025 and 2026).
+# Columns = topics.
+# The cells show how many posts belong to each year-topic combination.
+tab = table(
+    RQ2_data$year,
+    RQ2_data$topic
+  )
+# Shows the number of posts in each topic for each year.
+tab
+
+# Tests whether YEAR and TOPIC are statistically independent.
+# "Is the distribution of topics different between 2025 and 2026?"
+# Then Shows the Chi-square statistic, degrees of freedom and p-value.
+ct = chisq.test(tab)
+ct
+
+# Shows the number of posts that would be expected in each
+# year-topic combination if year and topic were unrelated.
+# This is important for checking whether the Chi-square test assumptions are met.
+ct$expected
+
+# Runs the Chi-square test using a simulated p-value.
+# This can be useful when some expected cell counts are small.
+# Instead of relying on the usual Chi-square approximation,
+# R estimates the p-value through simulation.
+ct_sim = chisq.test(
+    tab,
+    simulate.p.value = TRUE
+  )
+
+ct_sim
+# Returns only the p-value from the simulated test.
+ct_sim$p.value
+```
+The above contingency table showed that the topic distribution differed between the two years. In 2025, Work was the largest category with 62 posts, followed by Environment with 54. In 2026, Environment was the largest category with 80 posts, while Work accounted for 43 posts. Education also increased from 26 posts in 2025 to 39 posts in 2026, while Technology/Creativity  decreased from 31 to 22 posts. 
+As some expected frequencies were relatively small, a simulated p-value based on 2,000 
+replicates was used. The chi-squared test produced χ² = 13.573, p = 0.008496. Since the simulated p-value of 0.008496 < 0.05, the null hypothesis is rejected. Therefore, there is a statistically significant association between year and discussion topic, suggesting that the distribution of topics about the impact of generative AI differed between 2025 and 2026. 
+Overall, the findings suggest that environmental and educational discussions became more prominent in 2026, while discussions related to work and technology/creativity represented a smaller proportion of the classified posts. 
+
+## 3. Clustering
+### Research question 3 - Can the posts be clustered based on textual content? 
+ 
+The analysis aims to identified whether Bluesky posts about the impact of generative AI form grouped based on textual context. The same TF-IDF matrix generated for RQ1 was reused to maintain consistency in the number of posts analysed and avoid creating a different text representation of the dataset. Posts with no remaining terms were removed and each post vector was normalised to length 1, so cosine distance could be calculated from Euclidean distance. 
+Multidimensional scaling (MDS) was applied to the cosine distance matrix to obtain a 50
+dimentional representation of the posts for k-means clustering. The elbow method was used to examine the within-cluster sum of squares (SSW) for 1 to 15 clusters, and k-means was applied to the 50-dimensional coordinates with 20 random starts and a fixed random seed. A two dimensional MDS projection was used only to visualise the clusters.  
+
+The following elbow plot shows the largest drop in within-cluster sum of squares from k = 1 to k = 3, after which the curve decreases slowly and steadily without a clear bend. Therefore, k = 3 was selected. The lack of a sharp elbow suggests that the posts are not strongly separated into distinct groups. 
+
+```{r clusters, echo=FALSE}
+# RQ3: Can the posts be clustered based on their textual content?
+
+library(tm) # Text mining toolkit. Loads text, cleans it, and counts words.
+library(SnowballC)# Stemming. Cuts words to their root (“running”, “runs”, “ran” → “run”).
+library(wordcloud) #Draws the word cloud picture.
+library(RColorBrewer)#Gives nice colour palettes for the word cloud.
+# T is the TF-IDF matrix created in RQ1.
+# Rows = terms, columns = posts (so we transpose it)
+#========================================
+# 1. Posts matrix (rows = posts, columns = terms)
+
+posts.matrix = t(as.matrix(T))
+dim(posts.matrix)
+
+#========================================
+# 2. Remove empty posts
+
+# Some posts have no terms left after cleaning.
+empties = which(rowSums(abs(posts.matrix)) == 0)
+
+if (length(empties) > 0) {
+  posts.matrix = posts.matrix[-empties, , drop = FALSE]
+}
+dim(posts.matrix)
+
+#========================================
+# 3. Normalise the posts (each row has length 1)
+#========================================
+norm.posts.matrix = posts.matrix / sqrt(rowSums(posts.matrix^2))
+
+#========================================
+# 4. Cosine distance
+#========================================
+# For length-1 vectors: cosine distance = (euclidean distance^2) / 2
+D = dist(norm.posts.matrix, method = "euclidean")^2 / 2
+
+#========================================
+# 5. MDS - reduce to 50 dimensions
+#========================================
+mds.posts.matrix = cmdscale(D, k = 50)
+dim(mds.posts.matrix)
+
+#========================================
+# 6. Elbow method
+#========================================
+set.seed(123)   # so results are the same every run
+
+n = 15
+SSW = rep(0, n)*
+
+for (a in 1:n) {
+  K = kmeans(mds.posts.matrix, centers = a, nstart = 20)
+  SSW[a] = K$tot.withinss
+}
+
+plot(
+  1:n, SSW,
+  type = "b",
+  xlab = "Number of Clusters",
+  ylab = "Within-Cluster Sum of Squares",
+  main = "Elbow Method for Selecting Number of Clusters"
+)
+
+#========================================
+# 7. Compare cluster sizes for k = 2 to 6
+#========================================
+for (k in 2:6) {
+  set.seed(123)
+  Ktmp = kmeans(mds.posts.matrix, centers = k, nstart = 20)
+  cat("\nNumber of clusters:", k, "\n")
+  print(table(Ktmp$cluster))
+}
+
+#========================================
+# 8. Final k-means clustering
+#========================================
+# From the elbow plot
+k.final = 3
+
+set.seed(123)
+K = kmeans(mds.posts.matrix, centers = k.final, nstart = 20)
+
+table(K$cluster)
+
+#========================================
+# 9. Two-dimensional MDS for visualisation
+#========================================
+mds2.posts.matrix = cmdscale(D, k = 2)
+
+plot(
+  mds2.posts.matrix,
+  col = K$cluster,
+  xlab = "MDS Dimension 1",
+  ylab = "MDS Dimension 2",
+  main = "Clusters of Bluesky Posts"
+)
+
+legend(
+  "topright",
+  legend = 1:k.final,
+  col = 1:k.final,
+  pch = 1,
+  title = "Cluster"
+)
+
+
+#========================================
+# 10. Top 20 words in each cluster
+#========================================
+top.words = list()
+
+for (cluster.number in 1:k.final) {
+  
+  clusterpostsId = which(K$cluster == cluster.number)
+  
+  clusterposts = posts.matrix[clusterpostsId, , drop = FALSE]
+  
+  clusterTermWeight = colMeans(clusterposts)
+  
+  top = sort(clusterTermWeight, decreasing = TRUE)[1:20]
+  
+  top.words[[cluster.number]] = top
+  
+  cat("\n============================\n")
+  cat("Cluster", cluster.number, "\n")
+  cat("============================\n")
+  print(top)
+}
+
+
+#========================================
+# 11. Word clouds (one per cluster)
+#========================================
+for (cluster.number in 1:k.final) {
+  
+  top = top.words[[cluster.number]]
+  
+  wordcloud(
+    words = names(top),
+    freq = top,
+    random.order = FALSE,
+    max.words = 20,
+    colors = brewer.pal(8, "Dark2"),
+    scale = c(2.5, 0.6)
+  )
+  
+  title(paste("Cluster", cluster.number))
+}
+
+```
+The clustering results suggest that Bluesky posts about the impact of generative AI can be grouped based on their textual content. Using cosine distance and k-means clustering, the elbow method showed a bend at k = 3, so three clusters were selected after comparing k values from 2 to 6. However, the clusters showed weak and unbalanced structures. The largest cluster contained 241 posts, mainly discussing generative AI in education, students, learning and research. In comparison, Cluster 2 contained 7 posts, focusing on ChatGPT, water consumption and environmental impact, while Cluster 3 contained 18 posts, mainly discussing AI-generated art, creative work and energy costs.
+
+Overall, the results suggest that most posts shared similar textual content, while smaller clusters represented more specific themes. Therefore, the clustering provides some support for grouping posts based on their textual content, but the small and unbalanced clusters mean these specific themes should be interpreted with caution.
+
+## Network Analysis
+### Research Question 4.1 - How are Bluesky users connected through discussions about the impact of generative AI? 
+
+A directed discussion network from the collected Bluesky posts was created to observe how users were connected through discussion about the impact of generative AI. Duplicate posts were removed, and two types of interactions were extracted: replies and mentions. Self-loops were 
+also removed before constructing the network.  A directed edge was created from the user initiating the interaction to the user being replied to or mentioned. Then, the overall network structure was evaluated using the number of users, number of connections, network density, number of weakly connected components and the size of the largest component. The in-degree, out-degree, betweenness centrality and PageRank of each user were also calculated to identify different types of important users. Finally, the largest connected component was visualised, with node size representing in-degree.  
+
+The output below shows examples of the extracted reply and mention connections, followed by the overall network statistics and centrality measures. 
+
+```{r networks, echo=FALSE}
+posts <- search_skeets_AI
+posts <- posts[!duplicated(posts$uri), ]   # remove duplicate posts
+
+# Helper: get the author ID (DID) from a post link
+get_did <- function(uri) sub("^at://([^/]+)/.*", "\\1", uri)
+
+# Lookup table: DID -> handle (for authors we know)
+did_to_handle <- setNames(posts$author_handle, get_did(posts$uri))
+did_to_handle <- did_to_handle[!duplicated(names(did_to_handle))]
+
+# Turn a DID into a handle if we know it, otherwise keep the DID
+to_handle <- function(x) {
+  out <- x 
+  known <- x %in% names(did_to_handle)
+  out[known] <- unname(did_to_handle[x[known]])
+  out
+}
+
+# Edges from REPLIES (A replies to B: A -> B) 
+parent_did <- get_did(posts$in_reply_to) 
+is_reply   <- !is.na(parent_did)
+
+el_replies <- cbind(
+  from = posts$author_handle[is_reply],
+  to   = to_handle(parent_did[is_reply])
+)
+
+# Edges from MENTIONS (A mentions B: A -> B) 
+el_mentions <- do.call(rbind, lapply(seq_len(nrow(posts)), function(i) {
+  m <- unlist(posts$mentions[[i]]) # converts mentions into a simple vector  
+  m <- m[!is.na(m)] # remove missing mentions 
+  if (length(m) == 0) return(NULL) # skip posts withoiut metions
+  cbind(from = rep(posts$author_handle[i], length(m)),
+        to   = to_handle(m))
+}))
+
+#Combine into one edge list 
+el_talk <- rbind(el_replies, el_mentions)
+el_talk <- el_talk[el_talk[, "from"] != el_talk[, "to"], , drop = FALSE]  # no self-loops
+dim(el_talk)
+head(el_talk)
+
+g_talk <- graph_from_edgelist(el_talk, directed = TRUE)
+
+# Basic network facts
+vcount(g_talk)                              # users
+ecount(g_talk)                              # conversations (edges)
+round(edge_density(g_talk), 4)
+components(g_talk)$no                       # number of separate groups
+max(components(g_talk, mode = "weak")$csize) # size of the biggest group
+
+# Who is central in the discussion? 
+# In-degree = how many times someone is replied to / mentioned
+cat("\nMost replied to / mentioned (in-degree):\n")
+print(head(sort(degree(g_talk, mode = "in"), decreasing = TRUE), 5))
+
+# Out-degree = who starts the most conversations
+cat("\nMost active talkers (out-degree):\n")
+print(head(sort(degree(g_talk, mode = "out"), decreasing = TRUE), 5))
+
+# Betweenness = who connects different groups (bridges)
+cat("\nBridges (betweenness):\n")
+print(round(head(sort(betweenness(g_talk, directed = TRUE), decreasing = TRUE), 5), 4))
+
+# PageRank = importance in a directed network (from the lab)
+cat("\nPageRank:\n")
+print(round(head(sort(page_rank(g_talk, directed = TRUE)$vector, decreasing = TRUE), 5), 4))
+
+# Degree distribution (compare with Barabasi-Albert vs Erdos-Renyi)
+plot(degree_distribution(g_talk, mode = "all"), type = "h",
+     xlab = "Degree", ylab = "Proportion",
+     main = "Discussion network degree distribution")
+
+# Find groups of users who talk together 
+g_und <- as.undirected(g_talk, mode = "collapse")
+comm  <- cluster_walktrap(g_und)
+sizes(comm)
+modularity(comm)
+
+#  Plot: size = in-degree, colour = group 
+# Plot only the biggest connected group so it is readable
+comp   <- components(g_talk, mode = "weak")
+big    <- which.max(comp$csize)
+g_big  <- induced_subgraph(g_talk, V(g_talk)[comp$membership == big])
+comm_b <- cluster_walktrap(as.undirected(g_big, mode = "collapse"))
+
+indeg <- degree(g_big, mode = "in")
+plot(g_big,
+     layout            = layout_with_fr(g_big),
+     vertex.size       = 4 + 3 * sqrt(indeg),
+     vertex.color      = membership(comm_b),
+     vertex.label      = ifelse(indeg >= 3, V(g_big)$name, NA),  # label only the main users
+     vertex.label.cex  = 0.6,
+     edge.arrow.size   = 0.25,
+     main = "Bluesky discussion network: generative AI") 
+
+```
+
+
+The community detection produced 42 communities, which were the same as the 42 connected groups, so no further structure was found inside them. The high modularity score (0.876) therefore reflects the fragmentation of the network into many small groups, rather than clear communities within a connected discussion. 
+
+The degree distribution shows that most users had relatively few connections, with only a small number of users having higher degrees. 
+
+The discussion connections are spare and fragmented. Because there are 135 users linked by 99 replies and mentions, forming 44 separate groups and the largest one has 28 users. Most of the Bluesky users were connected to only small number of other users, and not many users were replied to or mentioned more than 3 times. There was one user; "ecutruin.bsky.social", that stood out because of its replies and mentioning 27 different users, it created a hub-like structure in the network. Due to a high modularity score of 0.88 it shows that users formed relatively distinct groups with many different connections within groups than between them. Thus each group is disconnected. The network demonstrates that users had small conversations with other people, rather than one big group connected discussion about the impact of generative AI.
+
+### Research Question 4.2 - Which accounts are the most central in the follow network around the most-followed author among post about Generative AI
+
+In order to identify accounts that are the most central within the follow network regarding the discussions on impact of generative AI, authors of the collected posts were identified. Then, the user with the highest number of followers was selected as the starting point. The two-level network was created which included user’s direct follows and the accounts followed by these users. Follow relationships were represented as directed edges to preserve the direction of the relationship. 
+
+Network structure was examined using degree, closeness and betweenness centrality, which 
+capture different forms of network importance, as well as network density to assess the overall level of connectivity. The degree distribution was also examined to compare its shape with common network structures such as Barabasi-Albert and Erdos-Renyi networks. Finally, the 10 
+most connected accounts were visualised to make the network structure easier to interpret, while the centrality measures were calculated using the sampled two-level network.  
+
+The five authors with the highest follower count in the dataset are shown in the output below. Ed Zitron (edzitron.com) had the highest number of followers and was therefore selected as the seed user. The output then shows the 10 accounts followed by the seed user, followed by the number of accounts retrieved from each of these users.
+```{r n2, echo=FALSE}
+
+
+library(atrrr)
+library(igraph)
+
+# Authenticate with Bluesky
+bsky_app_pw <- "upxa-ejfz-kpeh-6lxu"
+
+auth(
+  user = "anii21.bsky.social",
+  password = bsky_app_pw
+)
+
+author_info <- get_user_info(
+  unique(posts$author_handle)
+)
+
+# Display the five authors with the most followers
+top_candidates <- head(
+  author_info[
+    order(
+      author_info$followers_count,
+      decreasing = TRUE
+    ),
+    c(
+      "actor_handle",
+      "actor_name",
+      "followers_count",
+      "follows_count"
+    )
+  ],
+  5
+)
+
+top_candidates
+
+# Select the author with the highest follower count
+seed_user_handle <- author_info$actor_handle[
+  which.max(author_info$followers_count)
+]
+
+seed_user_handle
+
+
+# ====================
+# Get the seed user's direct follows
+# ====================
+friends_info <- get_follows(
+  seed_user_handle,
+  limit = 10
+)
+
+friends_handles <- friends_info$actor_handle
+
+friends_handles
+
+
+# 3. Get friends-of-friends
+more_friends <- lapply(
+  friends_handles,
+  get_follows,
+  limit = 20
+)
+
+more_friends_handles <- lapply(
+  more_friends,
+  `[[`,
+  "actor_handle"
+)
+
+# Number of follows retrieved for each direct friend
+sapply(
+  more_friends_handles,
+  length
+)
+
+
+# 4. Create the directed edge list
+# Each row means that the account in "from" follows
+# the account in "to".
+
+# Seed user -> direct friends
+el_seed <- cbind(
+  from = rep(
+    seed_user_handle,
+    length(friends_handles)
+  ),
+  to = friends_handles
+)
+
+# Direct friends -> their follows
+el_friends <- lapply(
+  seq_along(friends_handles),
+  function(i) {
+
+    if (length(more_friends_handles[[i]]) == 0) {
+      return(NULL)
+    }
+
+    cbind(
+      from = rep(
+        friends_handles[i],
+        length(more_friends_handles[[i]])
+      ),
+      to = more_friends_handles[[i]]
+    )
+  }
+)
+
+# Remove empty results
+el_friends <- el_friends[
+  !sapply(el_friends, is.null)
+]
+
+# Combine all edges
+if (length(el_friends) > 0) {
+
+  el <- unique(
+    rbind(
+      el_seed,
+      do.call(rbind, el_friends)
+    )
+  )
+
+} else {
+
+  el <- unique(el_seed)
+}
+
+# Remove self-follows
+el <- el[
+  el[, "from"] != el[, "to"],
+  ,
+  drop = FALSE
+]
+
+
+# ------------------------------------------------------------
+# 5. Build and plot the network
+# ------------------------------------------------------------
+
+# Graph containing only the seed user and direct friends
+g_seed <- graph_from_edgelist(
+  el_seed,
+  directed = TRUE
+)
+
+# Full two-level network
+# This graph is used for all network calculations
+g <- graph_from_edgelist(
+  el,
+  directed = TRUE
+)
+
+# Keep users connected to more than one account
+# Used only for visualisation
+g2 <- induced_subgraph(
+  g,
+  V(g)[degree(g) > 1]
+)
+
+
+# ------------------------------------------------------------
+# Plot 1: Seed user and direct friends
+# ------------------------------------------------------------
+
+plot(
+  g_seed,
+  layout = layout_with_fr(g_seed),
+  vertex.size = 10,
+  vertex.label.cex = 0.7,
+  edge.arrow.size = 0.3,
+  main = "Seed User and Direct Friends"
+)
+
+
+# ------------------------------------------------------------
+# Plot 2: Full two-level network
+# ------------------------------------------------------------
+
+plot(
+  g,
+  layout = layout_with_fr(g),
+  vertex.size = 4,
+  vertex.label = NA,
+  edge.arrow.size = 0.2,
+  main = "Full Two-Level Follow Network"
+)
+
+
+# ------------------------------------------------------------
+# Plot 3: Connected users
+# ------------------------------------------------------------
+
+plot(
+  g2,
+  layout = layout_with_drl(g2),
+  vertex.size = 8,
+  vertex.color = "orange",
+     vertex.label.cex = 0.6,
+   
+     vertex.label.dist = 1,
+     edge.arrow.size = 0.4,
+     edge.color = "grey50",
+  main = "Connected Users in the Follow Network"
+)
+
+
+# ------------------------------------------------------------
+# Plot 4: Top 10 most connected accounts
+# ------------------------------------------------------------
+
+# Calculate degree for the complete network
+degree_scores <- degree(
+  g,
+  mode = "all"
+)
+
+# Select the 10 most connected accounts
+top10_nodes <- names(
+  head(
+    sort(
+      degree_scores,
+      decreasing = TRUE
+    ),
+    10
+  )
+)
+
+# Create a smaller network containing only the top 10 accounts
+g_top10 <- induced_subgraph(
+  g,
+  vids = top10_nodes
+)
+
+# Get degree values for the selected accounts
+top10_degree <- degree_scores[
+  V(g_top10)$name
+]
+
+# Plot the filtered network
+plot(
+  g_top10,
+  layout = layout_with_fr(g_top10),
+  vertex.size = 8 + 2 * sqrt(top10_degree),
+  vertex.label.cex = 0.7,
+  edge.arrow.size = 0.3,
+  main = "Top 10 Most Connected Accounts"
+)
+
+# ------------------------------------------------------------
+# 6. Basic network analysis
+# ------------------------------------------------------------
+
+vcount(g)
+
+ecount(g)
+
+round(
+  edge_density(g),
+  4
+)
+
+
+# ------------------------------------------------------------
+# 7. Degree distribution
+# ------------------------------------------------------------
+
+plot(
+  degree_distribution(g),
+  type = "h",
+  xlab = "Degree",
+  ylab = "Proportion",
+  main = "Bluesky Degree Distribution"
+)
+
+
+# ------------------------------------------------------------
+# 8. Degree centrality
+# ------------------------------------------------------------
+
+head(
+  sort(
+    degree(g),
+    decreasing = TRUE
+  ),
+  5
+)
+
+
+# ------------------------------------------------------------
+# 9. Closeness centrality
+# ------------------------------------------------------------
+
+round(
+  head(
+    sort(
+      closeness(g, mode = "all"),
+      decreasing = TRUE
+    ),
+    5
+  ),
+  4
+)
+
+
+# ------------------------------------------------------------
+# 10. Betweenness centrality
+# ------------------------------------------------------------
+
+round(
+  head(
+    sort(
+      betweenness(
+        g,
+        directed = TRUE
+      ),
+      decreasing = TRUE
+    ),
+    5
+  ),
+  4
+)
+```
+
+### Discussion
+The network is directed and loosely connected, as the density was 0.0049. The degree distribution is right-skewed (figure 15), as the majority of the user accounts have a few connections and a small number of accounts have much higher degrees. This pattern is more similar to the Barabasi-Albert model than the Erdos-Renyi model, because it suggests a few highly connected accounts. However, this shape is partly caused by the sampling method, since 
+only up to 20 follows were collected for each direct follow. 
+
+Adolfoneto.elixiremfoco.com has the highest degree centrality of 38. Edzitron.com had the highest closeness score (0.0025) and betweenness score (946), indicating that he is playing an important role in connecting different parts of the network. Overall, the results suggest that a small number of accounts occupied more central positions within the follow network surrounding the most-followed author.
+
+
+## Conclusion
+
+Overall, Bluesky discussions about generative AI covered diverse impacts, including environment, education, work, society and creativity. Topic engagement varied significantly, while the distribution of topics also changed between 2025 and 2026. Text clustering identified three groups of similar posts, mainly focusing on education and students, ChatGPT, water consumption, and AI-generated art, with cluster sizes varying considerably. Network analysis revealed fragmented discussions across users, with a small number of accounts occupying more central positions. Overall, the findings highlight the diverse nature of generative AI discussions and the differences in how users engage with these topics.
+
+
+
